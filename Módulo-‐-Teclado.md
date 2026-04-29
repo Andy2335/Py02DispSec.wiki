@@ -2,11 +2,10 @@
 
 ---
 
-## 1. Resumen
+## Descripción General
+El subsistema de lectura del teclado tiene como función capturar de forma confiable el valor de cada tecla presionada en un teclado mecánico hexadecimal de formato 4×4, entregando al resto del sistema una señal de dato válido (`key_valid`) y el código de la tecla (`key_code`) estrictamente sincronizados al reloj interno de 27 MHz.
 
-Este repositorio contiene el diseño, implementación y verificación del subsistema de lectura de un teclado hexadecimal matricial 4x4. El objetivo principal del módulo es detectar correctamente una tecla presionada, sincronizar las señales externas con el reloj interno de la FPGA, eliminar rebotes mecánicos y entregar un código hexadecimal de 4 bits junto con una señal de validación.
-
-Este subsistema forma parte de un sistema digital mayor encargado de capturar dos números decimales positivos de hasta tres dígitos, sumarlos sin signo y desplegar el resultado en cuatro displays de 7 segmentos.
+El teclado hexadecimal está organizado en un arreglo matricial de 4 filas por 4 columnas. Cuando el usuario presiona una tecla, se cierra el contacto eléctrico en la intersección de una fila y una columna específicas. Para identificar qué tecla fue presionada, el subsistema implementa la técnica de barrido de columnas con contador de anillo: se activa una columna a la vez de forma cíclica (llevando esa columna a nivel bajo) y se muestrea el estado de las cuatro filas. Si alguna fila muestra nivel bajo durante el barrido de una columna dada, se deduce el par fila-columna que identifica unívocamente la tecla.
 
 ---
 
@@ -65,17 +64,21 @@ Diseñar un subsistema digital sincrónico capaz de leer un teclado hexadecimal 
 
 ## 5. Descripción general del funcionamiento
 
-El subsistema trabaja mediante un **barrido de columnas**. En cada instante se activa una columna del teclado y se observan las filas. Si una tecla está presionada, una de las filas cambia de estado. La combinación entre la **columna activa** y la **fila detectada** permite saber cuál tecla fue presionada.
+El subsistema de lectura del teclado hexadecimal se encarga de detectar la tecla presionada, eliminar rebotes mecánicos, sincronizar las señales externas con el reloj de la FPGA y entregar un código hexadecimal válido al sistema principal.
 
-El flujo general del subsistema es el siguiente:
+El funcionamiento general se basa en un barrido secuencial de columnas. En cada instante se activa una columna del teclado y se observan las filas. Si una tecla está presionada, la combinación entre la columna activa y la fila detectada permite identificar cuál fue la tecla seleccionada.
 
-1. El módulo `generador_tick` produce un pulso lento a partir del reloj principal.
-2. El módulo `escaner_teclado` cambia la columna activa en cada `scan_tick`.
-3. Las filas externas del teclado entran por la señal `rows_async`.
-4. El módulo `sincronizador` registra las señales externas para reducir problemas de metaestabilidad.
-5. El módulo `antirrebote` espera que las señales se mantengan estables antes de aceptarlas.
-6. El módulo `decodificador_teclado` convierte la combinación fila-columna en un código hexadecimal.
-7. El módulo `teclado_hex` genera la señal `key_valid` y entrega el valor final por `key_code`.
+### Tabla de funcionamiento de submódulos
+
+| Módulo | Función |
+|---|---|
+| `generador_tick` | Divide el reloj principal de 27 MHz para generar un pulso de habilitación (`scan_tick`) que controla la velocidad de barrido del teclado. |
+| `escaner_teclado` | Realiza el barrido secuencial de las 4 columnas del teclado, activando una columna distinta en cada pulso. |
+| `sincronizador` | Sincroniza las señales de fila provenientes del teclado con el reloj interno de la FPGA para evitar metaestabilidad. |
+| `antirrebote` | Filtra los rebotes mecánicos de las teclas y solo acepta cambios cuando la señal permanece estable por un tiempo definido. |
+| `decodificador_teclado` | Convierte la combinación fila-columna detectada en un código hexadecimal de 4 bits correspondiente a la tecla presionada. |
+| `teclado_hex` | Integra todos los módulos anteriores y genera las señales finales `key_valid` y `key_code` para el sistema de control. |
+
 
 ---
 
@@ -144,89 +147,65 @@ flowchart LR
 
 ---
 
-## 7. Ruta de datos
+## 7. Descripción de módulos
 
-La ruta de datos principal del subsistema es:
-
-rows_async
-   ↓
-sincronizador
-   ↓
-rows_sync
-   ↓
-antirrebote
-   ↓
-rows_clean
-   ↓
-decodificador_teclado
-   ↓
-key_code_raw / key_found_raw
-   ↓
-teclado_hex
-   ↓
-key_code / key_valid
-
-Las columnas siguen esta ruta de control:
-
-scan_tick
-   ↓
-escaner_teclado
-   ↓
-col_idx / cols
-   ↓
-teclado hexadecimal
-
-
----
-
-## 8. Descripción de módulos
-
-### 8.1. generador_tick.sv
+### 7.1. generador_tick.sv
 
 Este módulo genera un pulso de un ciclo de reloj cada cierta cantidad de ciclos. Se utiliza para obtener una base de tiempo más lenta a partir del reloj principal de 27 MHz.
 
-Parámetro principal:
+Parámetro configurable:
+| Parámetro | Valor por defecto | Descripción |
+| :--- | :--- | :--- |
+| **`DIV`** | 27000 | Divisor de frecuencia. Con CLK = 27 MHz → tick cada 1 ms |
 
-    parameter int DIV = 27000
+#### Frecuencia de barrido resultante:
 
-Con DIV = 27000, el pulso se genera aproximadamente cada:
+$$f_{tick} = \frac{f_{CLK}}{DIV} = \frac{27\,000\,000}{27\,000} = 1\,000 \text{ Hz}$$
 
-    27000 / 27 MHz = 1 ms
+#### Con cuatro columnas, cada columna se activa durante:
+
+$$T_{col} = \frac{1}{f_{tick}} = 1 \text{ ms}$$
 
 Este pulso permite realizar el escaneo del teclado a una velocidad adecuada, evitando cambios demasiado rápidos que puedan afectar la detección de teclas.
 
 ---
 
-### 8.2. escaner_teclado.sv
+### 7.2. escaner_teclado.sv
 
-Este módulo realiza el barrido de las columnas del teclado hexadecimal. En cada pulso scan_tick, incrementa col_idx y activa una columna distinta.
+Implementa el contador de anillo que determina qué columna del teclado se encuentra activa en cada momento. El contador `col_idx` (2 bits) se incrementa en cada pulso `scan_tick`, ciclando entre 0 y 3.
 
-La secuencia de activación es:
+#### Codificación de columnas activas  
+*(Lógica negada — activo en bajo)*
 
-    col_idx = 0 → cols = 1110
-    col_idx = 1 → cols = 1101
-    col_idx = 2 → cols = 1011
-    col_idx = 3 → cols = 0111
+| `col_idx` | `cols[3:0]` | Columna activa |
+|---|---|---|
+| **0** | `4'b1110` | Columna 0 |
+| **1** | `4'b1101` | Columna 1 |
+| **2** | `4'b1011` | Columna 2 |
+| **3** | `4'b0111` | Columna 3 |
 
-Cada columna se activa en bajo, mientras las demás permanecen en alto. Esto permite detectar en qué columna se encuentra la tecla presionada.
+La señal `cols` se conecta directamente a los pines físicos de columna del teclado.
+
+> El patrón de un solo cero rotando corresponde a un contador de anillo implementado mediante decodificación, lo que garantiza que en todo momento exactamente una columna permanezca activa.
+---
+
+### 7.3. sincronizador.sv
+
+Las señales de fila (`rows_async`) provienen del exterior de la FPGA y son por naturaleza asincrónicas respecto al reloj interno. Muestrear directamente una señal asincrónica puede provocar metaestabilidad en los flip-flops de entrada, llevando al sistema a estados indeterminados.
+
+El sincronizador implementa la solución estándar: dos registros en cascada (doble flip-flop), que permiten que cualquier evento metaestable se resuelva antes de que la señal sea consumida por la lógica downstream. Con un reloj de 27 MHz, el tiempo de resolución disponible entre etapas es:
+
+$$T_{resolución} = \frac{1}{f_{CLK}} = 37.04 \text{ ns}$$
+
+Este tiempo es suficiente para que la probabilidad de fallo por metaestabilidad sea despreciable en aplicaciones de baja frecuencia como la lectura de teclado.
 
 ---
 
-### 8.3. sincronizador.sv
+### 7.4. antirrebote.sv
 
-Este módulo sincroniza las señales externas provenientes del teclado con el reloj interno de la FPGA.
+Cuando una tecla mecánica es presionada o liberada, los contactos rebotan eléctricamente durante un tiempo típico de entre 5 ms y 20 ms, generando transiciones espurias que el sincronizador no puede filtrar (pues estas señales son perfectamente estables — simplemente son incorrectas).
 
-Como las filas del teclado (rows_async) son señales asincrónicas, no pueden conectarse directamente a la lógica secuencial interna. Para evitar problemas de metaestabilidad, se utilizan dos etapas de registro:
-
-    async_in → stage1 → stage2 → sync_out
-
-Esto garantiza una señal más estable antes de pasar al siguiente bloque.
-
----
-
-### 8.4. antirrebote.sv
-
-Este módulo elimina los rebotes mecánicos producidos cuando una tecla se presiona o se libera.
+El módulo `antirrebote` implementa un filtro de estabilidad por contador independiente por bit: una señal de entrada solo se propaga a la salida cuando ha permanecido estable (sin cambiar) durante `COUNT_MAX` ciclos consecutivos de reloj. Si se detecta cualquier cambio, el contador se reinicia, por lo que este elimina los rebotes mecánicos producidos cuando una tecla se presiona o se libera.
 
 Cuando una tecla cambia de estado, la señal puede oscilar varias veces antes de estabilizarse. El módulo compara la entrada actual con una muestra anterior y espera que la señal permanezca estable durante una cantidad determinada de ciclos.
 
