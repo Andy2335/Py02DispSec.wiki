@@ -60,7 +60,7 @@ Diseñar un subsistema digital sincrónico capaz de leer un teclado hexadecimal 
 │   └── archivos generados por simulación
 │
 └── README.md
-
+```
 ---
 
 ## 5. Descripción general del funcionamiento
@@ -80,6 +80,66 @@ El flujo general del subsistema es el siguiente:
 ---
 
 ## 6. Diagrama de bloques del subsistema
+
+```mermaid
+flowchart LR
+
+    CLK[Clock 27 MHz]
+    RST[Reset]
+
+    TICK[Generador de Tick]
+    SCAN[Escáner de Teclado]
+    TECLADO[Teclado Hexadecimal 4x4]
+    SYNC[Sincronizador]
+    DEB[Antirrebote]
+    DEC[Decodificador de Teclado]
+    TOP[teclado_hex]
+
+    OUT1[key_valid - Tecla válida]
+    OUT2[key_code - Código hexadecimal]
+
+    CLK --> TICK
+    RST --> TICK
+
+    TICK -->|scan_tick| SCAN
+    CLK --> SCAN
+    RST --> SCAN
+
+    SCAN -->|cols 4 bits| TECLADO
+    TECLADO -->|rows_async 4 bits| SYNC
+
+    CLK --> SYNC
+    RST --> SYNC
+
+    SYNC -->|rows_sync| DEB
+
+    CLK --> DEB
+    RST --> DEB
+
+    DEB -->|rows_clean| DEC
+    SCAN -->|col_idx| DEC
+
+    DEC -->|key_found_raw| TOP
+    DEC -->|key_code_raw| TOP
+
+    CLK --> TOP
+    RST --> TOP
+    TICK -->|scan_tick| TOP
+
+    TOP --> OUT1
+    TOP --> OUT2
+
+    %% Estilos por colores
+    classDef entrada fill:#D6EAF8,stroke:#1B4F72,stroke-width:2px,color:#000;
+    classDef proceso fill:#D5F5E3,stroke:#145A32,stroke-width:2px,color:#000;
+    classDef hardware fill:#FCF3CF,stroke:#7D6608,stroke-width:2px,color:#000;
+    classDef salida fill:#FADBD8,stroke:#922B21,stroke-width:2px,color:#000;
+
+    class CLK,RST entrada;
+    class TICK,SCAN,SYNC,DEB,DEC,TOP proceso;
+    class TECLADO hardware;
+    class OUT1,OUT2 salida;
+```
 
 
 ---
@@ -292,9 +352,8 @@ Al ejecutar el testbench, se espera que todas las pruebas pasen correctamente. L
 
 En esta sección se debe colocar la captura de la terminal donde se observa que el testbench fue ejecutado correctamente y que las 16 pruebas pasaron.
 
-    Insertar aquí la captura de la terminal.
 
-![Resultado del testbench](docs/img/testbench_resultado.png)
+![Resultado del testbench](doc/Imagenes/Captura%20de%20pantalla%202026-04-28%20204751.png)
 
 ---
 
@@ -312,24 +371,8 @@ Señales sugeridas:
     key_valid
     key_code
 
-    Insertar aquí la captura general de GTKWave.
 
-![Ondas generales del testbench](docs/img/ondas_generales_teclado.png)
-
----
-
-### 9.6. Captura de detección de una tecla específica
-
-En esta sección se debe colocar una captura ampliada donde se observe la detección de una tecla específica. Por ejemplo, puede usarse la tecla 5.
-
-Para la tecla 5, se espera observar:
-
-    key_valid = 1
-    key_code = 5
-
-    Insertar aquí la captura ampliada de una tecla específica.
-
-![Detección de tecla específica](docs/img/deteccion_tecla_5.png)
+![Ondas generales del testbench](doc/Imagenes/Captura%20de%20pantalla%202026-04-28%20205900.png)
 
 ---
 
@@ -346,30 +389,7 @@ Por ejemplo, si se simula la tecla 5, el sistema debe entregar:
 
 El hecho de que las 16 pruebas pasen correctamente demuestra que el subsistema reconoce todas las combinaciones fila-columna del teclado hexadecimal.
 
----
 
-### 9.8. Comandos utilizados para simulación
-
-Los comandos utilizados para ejecutar la simulación son:
-
-    make test
-
-Para visualizar las ondas generadas:
-
-    gtkwave tb_teclado_hex.vcd
-
-En caso de compilar manualmente, se puede usar una estructura similar a la siguiente:
-
-    iverilog -g2012 -o tb_teclado_hex.vvp \
-        ../src/teclado_hex.sv \
-        ../src/escaner_teclado.sv \
-        ../src/sincronizador.sv \
-        ../src/antirrebote.sv \
-        ../src/decodificador_teclado.sv \
-        ../src/generador_tick.sv \
-        ../sim/tb_teclado_hex.sv
-
-    vvp tb_teclado_hex.vvp
 
 
 
