@@ -286,23 +286,7 @@ El objetivo principal del testbench es comprobar que:
 
 ---
 
-### 8.2. Señales observadas en la simulación
-
-Durante la simulación se recomienda observar las siguientes señales:
-
-    clk
-    rst
-    scan_tick
-    rows_async
-    cols
-    key_valid
-    key_code
-
-Estas señales permiten analizar el recorrido completo desde la entrada simulada del teclado hasta la salida final del código hexadecimal.
-
----
-
-### 8.3. Resultado esperado en consola
+### 8.2. Resultado esperado en consola
 
 Al ejecutar el testbench, se espera que todas las pruebas pasen correctamente. La salida esperada es similar a la siguiente:
 
@@ -330,7 +314,7 @@ Al ejecutar el testbench, se espera que todas las pruebas pasen correctamente. L
 
 ---
 
-### 8.4. Captura general de las ondas
+### 8.3. Captura general de las ondas
 
 Se debe colocará una captura general de las formas de onda generadas durante la simulación.
 
@@ -339,7 +323,7 @@ Se debe colocará una captura general de las formas de onda generadas durante la
 
 ---
 
-### 8.5. Análisis de la simulación
+### 8.4. Análisis de la simulación
 
 Durante la simulación, el testbench presiona cada una de las teclas del teclado hexadecimal. Para cada tecla, el sistema debe activar la columna correspondiente, leer la fila simulada y entregar el código hexadecimal correcto.
 
