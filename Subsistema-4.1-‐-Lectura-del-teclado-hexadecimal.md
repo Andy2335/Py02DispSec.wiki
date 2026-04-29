@@ -222,7 +222,7 @@ Por lo tanto, la señal debe mantenerse estable durante aproximadamente 5 ms ant
 
 ---
 
-### 8.5. decodificador_teclado.sv
+### 7.5. decodificador_teclado.sv
 
 Este módulo convierte la combinación entre la fila detectada y la columna activa en un código hexadecimal de 4 bits.
 
@@ -243,7 +243,7 @@ Esto permite representar todas las teclas del teclado hexadecimal dentro de un b
 
 ---
 
-### 8.6. teclado_hex.sv
+### 7.6. teclado_hex.sv
 
 Este es el módulo principal del subsistema, encargado de integrar todos los bloques anteriores:
 
@@ -266,7 +266,7 @@ Este módulo evita detecciones repetidas de una misma tecla y entrega una salida
 
 ---
 
-## 9. Verificación funcional del subsistema
+## 8. Verificación funcional del subsistema
 
 La verificación del subsistema se realizó mediante el archivo tb_teclado_hex.sv. Este testbench permite comprobar que el módulo teclado_hex detecta correctamente las 16 teclas del teclado hexadecimal.
 
@@ -274,7 +274,7 @@ El banco de pruebas simula el reloj principal, el reset inicial, el barrido de c
 
 ---
 
-### 9.1. Objetivo del testbench
+### 8.1. Objetivo del testbench
 
 El objetivo principal del testbench es comprobar que:
 
@@ -286,7 +286,7 @@ El objetivo principal del testbench es comprobar que:
 
 ---
 
-### 9.2. Señales observadas en la simulación
+### 8.2. Señales observadas en la simulación
 
 Durante la simulación se recomienda observar las siguientes señales:
 
@@ -302,7 +302,7 @@ Estas señales permiten analizar el recorrido completo desde la entrada simulada
 
 ---
 
-### 9.3. Resultado esperado en consola
+### 8.3. Resultado esperado en consola
 
 Al ejecutar el testbench, se espera que todas las pruebas pasen correctamente. La salida esperada es similar a la siguiente:
 
@@ -330,7 +330,7 @@ Al ejecutar el testbench, se espera que todas las pruebas pasen correctamente. L
 
 ---
 
-### 9.4. Captura general de las ondas
+### 8.4. Captura general de las ondas
 
 Se debe colocará una captura general de las formas de onda generadas durante la simulación.
 
@@ -339,7 +339,7 @@ Se debe colocará una captura general de las formas de onda generadas durante la
 
 ---
 
-### 9.5. Análisis de la simulación
+### 8.5. Análisis de la simulación
 
 Durante la simulación, el testbench presiona cada una de las teclas del teclado hexadecimal. Para cada tecla, el sistema debe activar la columna correspondiente, leer la fila simulada y entregar el código hexadecimal correcto.
 
@@ -350,7 +350,6 @@ Por ejemplo, si se simula la tecla 5, el sistema debe entregar:
     key_code = 4'h5
     key_valid = 1
 
-El hecho de que las 16 pruebas pasen correctamente demuestra que el subsistema reconoce todas las combinaciones fila-columna del teclado hexadecimal.
 
 
 
