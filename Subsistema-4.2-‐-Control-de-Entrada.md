@@ -1,4 +1,4 @@
-## 2. Módulo de control de entrada
+## 1. Módulo de control de entrada
 
 El módulo de control se encarga de administrar la captura de los dos números ingresados desde el teclado hexadecimal. Su función principal es decidir cuándo se está ingresando el primer número, cuándo se está ingresando el segundo número y cuándo debe mostrarse el resultado de la suma.
 
@@ -10,6 +10,8 @@ Este subsistema está formado principalmente por dos módulos:
 | `control_entrada_fsm` | Implementa la máquina de estados que controla la entrada del número A, la entrada del número B, el cálculo y la visualización del resultado. |
 
 ---
+
+## 2. Submódulos utilizados:
 
 ### 2.1. constructor_numero.sv
 
@@ -64,7 +66,7 @@ La FSM tiene tres estados principales:
 
 ---
 
-### 2.3. Función de las teclas especiales
+## 3. Función de las teclas especiales
 
 | Tecla | Código | Función |
 |---|---|---|
@@ -76,7 +78,7 @@ La FSM tiene tres estados principales:
 
 ---
 
-### 2.4. Señales de control generadas
+## 4. Señales de control generadas
 
 | Señal | Función |
 |---|---|
@@ -96,7 +98,7 @@ Codificación de `seleccion_display`:
 
 ---
 
-### 2.5. Diagrama de estados de la FSM
+## 5. Diagrama de estados de la FSM
 
 ```mermaid
 stateDiagram-v2
@@ -117,7 +119,7 @@ stateDiagram-v2
 ```
 ---
 
-### 2.6. Diagrama de bloques de control
+## 6. Diagrama de bloques de control
 
 ```mermaid
 flowchart LR
@@ -161,7 +163,7 @@ flowchart LR
 ```
 ---
 
-### 2.7. Funcionamiento general del control
+## 7. Funcionamiento general del control
 
 El sistema inicia en el estado `INGRESO_A`. En este estado, los dígitos numéricos presionados se cargan en el primer número mediante la señal `cargar_a`.
 
@@ -173,7 +175,7 @@ En cualquier momento, si el usuario presiona la tecla `D`, se activa la señal `
 
 ---
 
-### 2.8. Ejemplo de operación
+## 8. Ejemplo de operación
 
 La persona quiere ingresal los números:
 
@@ -203,7 +205,7 @@ Resultado esperado:
 
 ---
 
-### 2.9. Verificación mediante testbench
+## 9. Verificación mediante testbench
 
 La verificación del módulo de control se realiza con el archivo `tb_control_entrada.sv`. Este testbench permite comprobar que la FSM responde correctamente a las teclas de entrada y genera las señales de control esperadas.
 
@@ -212,7 +214,7 @@ La verificación del módulo de control se realiza con el archivo `tb_control_en
 
 ---
 
-### 2.10. Captura general de ondas
+## 10. Captura general de ondas
 
 ![Ondas generales control](https://raw.githubusercontent.com/Andy2335/Py02DispSec/main/doc/Imagenes/Camptura%20wv%20tb.png)
 
