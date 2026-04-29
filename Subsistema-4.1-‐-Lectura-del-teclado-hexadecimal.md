@@ -2,67 +2,14 @@
 
 ---
 
-## Descripción General
+## 1. Descripción General
 El subsistema de lectura del teclado tiene como función capturar de forma confiable el valor de cada tecla presionada en un teclado mecánico hexadecimal de formato 4×4, entregando al resto del sistema una señal de dato válido (`key_valid`) y el código de la tecla (`key_code`) estrictamente sincronizados al reloj interno de 27 MHz.
 
 El teclado hexadecimal está organizado en un arreglo matricial de 4 filas por 4 columnas. Cuando el usuario presiona una tecla, se cierra el contacto eléctrico en la intersección de una fila y una columna específicas. Para identificar qué tecla fue presionada, el subsistema implementa la técnica de barrido de columnas con contador de anillo: se activa una columna a la vez de forma cíclica (llevando esa columna a nivel bajo) y se muestrea el estado de las cuatro filas. Si alguna fila muestra nivel bajo durante el barrido de una columna dada, se deduce el par fila-columna que identifica unívocamente la tecla.
 
 ---
 
-## 2. Definición del problema
-
-El proyecto solicita implementar un sistema digital sincrónico en HDL capaz de leer dos números desde un teclado hexadecimal, realizar una suma aritmética y mostrar la información en displays de 7 segmentos.
-
-Dentro de ese sistema, este repositorio desarrolla el subsistema de lectura del teclado. El teclado es un dispositivo externo y mecánico, por lo que sus señales presentan dos problemas principales:
-
-1. Las entradas llegan de forma asincrónica respecto al reloj de la FPGA.
-2. Las teclas pueden producir rebotes mecánicos al presionarse o soltarse.
-
-Por esta razón, el diseño debe incluir sincronización, eliminación de rebote, escaneo de columnas, decodificación de filas/columnas y generación de una señal que indique cuándo una tecla válida fue detectada.
-
----
-
-## 3. Objetivos del subsistema
-
-### Objetivo general
-
-Diseñar un subsistema digital sincrónico capaz de leer un teclado hexadecimal 4x4 y entregar el código de la tecla presionada de forma estable y válida.
-
-### Objetivos específicos
-
-- Escanear las cuatro columnas del teclado matricial.
-- Leer las cuatro filas del teclado.
-- Sincronizar las señales externas con el reloj de 27 MHz.
-- Eliminar rebotes mecánicos de las señales de entrada.
-- Decodificar la combinación fila-columna en un código hexadecimal.
-- Generar una señal `key_valid` cuando una tecla nueva sea detectada.
-- Validar el funcionamiento mediante un testbench en SystemVerilog.
-
----
-
-## 4. Estructura del repositorio
-
-```text
-.
-├── src/
-│   ├── teclado_hex.sv
-│   ├── escaner_teclado.sv
-│   ├── sincronizador.sv
-│   ├── antirrebote.sv
-│   ├── decodificador_teclado.sv
-│   └── generador_tick.sv
-│
-├── sim/
-│   └── tb_teclado_hex.sv
-│
-├── build/
-│   └── archivos generados por simulación
-│
-└── README.md
-```
----
-
-## 5. Descripción general del funcionamiento
+## 2. Descripción general del funcionamiento
 
 El subsistema de lectura del teclado hexadecimal se encarga de detectar la tecla presionada, eliminar rebotes mecánicos, sincronizar las señales externas con el reloj de la FPGA y entregar un código hexadecimal válido al sistema principal.
 
@@ -82,7 +29,7 @@ El funcionamiento general se basa en un barrido secuencial de columnas. En cada 
 
 ---
 
-## 6. Diagrama de bloques del subsistema
+## 3. Diagrama de bloques del subsistema
 
 ```mermaid
 flowchart LR
@@ -147,9 +94,9 @@ flowchart LR
 
 ---
 
-## 7. Descripción de módulos
+## 4. Descripción de módulos
 
-### 7.1. generador_tick.sv
+### 4.1. generador_tick.sv
 
 Este módulo genera un pulso de un ciclo de reloj cada cierta cantidad de ciclos. Se utiliza para obtener una base de tiempo más lenta a partir del reloj principal de 27 MHz.
 
@@ -170,7 +117,7 @@ Este pulso permite realizar el escaneo del teclado a una velocidad adecuada, evi
 
 ---
 
-### 7.2. escaner_teclado.sv
+### 4.2. escaner_teclado.sv
 
 Implementa el contador de anillo que determina qué columna del teclado se encuentra activa en cada momento. El contador `col_idx` (2 bits) se incrementa en cada pulso `scan_tick`, ciclando entre 0 y 3.
 
@@ -189,7 +136,7 @@ La señal `cols` se conecta directamente a los pines físicos de columna del tec
 > El patrón de un solo cero rotando corresponde a un contador de anillo implementado mediante decodificación, lo que garantiza que en todo momento exactamente una columna permanezca activa.
 ---
 
-### 7.3. sincronizador.sv
+### 4.3. sincronizador.sv
 
 Las señales de fila (`rows_async`) provienen del exterior de la FPGA y son por naturaleza asincrónicas respecto al reloj interno. Muestrear directamente una señal asincrónica puede provocar metaestabilidad en los flip-flops de entrada, llevando al sistema a estados indeterminados.
 
@@ -201,7 +148,7 @@ Este tiempo es suficiente para que la probabilidad de fallo por metaestabilidad 
 
 ---
 
-### 7.4. antirrebote.sv
+### 4.4. antirrebote.sv
 
 Cuando una tecla mecánica es presionada o liberada, los contactos rebotan eléctricamente durante un tiempo típico de entre 5 ms y 20 ms, generando transiciones espurias que el sincronizador no puede filtrar (pues estas señales son perfectamente estables — simplemente son incorrectas).
 
@@ -222,7 +169,7 @@ Por lo tanto, la señal debe mantenerse estable durante aproximadamente 5 ms ant
 
 ---
 
-### 7.5. decodificador_teclado.sv
+### 4.5. decodificador_teclado.sv
 
 Este módulo convierte la combinación entre la fila detectada y la columna activa en un código hexadecimal de 4 bits.
 
@@ -243,7 +190,7 @@ Esto permite representar todas las teclas del teclado hexadecimal dentro de un b
 
 ---
 
-### 7.6. teclado_hex.sv
+### 4.6. teclado_hex.sv
 
 Este es el módulo principal del subsistema, encargado de integrar todos los bloques anteriores:
 
@@ -266,27 +213,13 @@ Este módulo evita detecciones repetidas de una misma tecla y entrega una salida
 
 ---
 
-## 8. Verificación funcional del subsistema
+## 5. Verificación funcional del subsistema
 
 La verificación del subsistema se realizó mediante el archivo tb_teclado_hex.sv. Este testbench permite comprobar que el módulo teclado_hex detecta correctamente las 16 teclas del teclado hexadecimal.
 
 El banco de pruebas simula el reloj principal, el reset inicial, el barrido de columnas y la presión de cada tecla. Para cada caso, se compara el código obtenido en key_code con el código esperado.
 
----
-
-### 8.1. Objetivo del testbench
-
-El objetivo principal del testbench es comprobar que:
-
-- El escaneo de columnas funciona correctamente.
-- Las filas del teclado son leídas de forma correcta.
-- El decodificador entrega el valor hexadecimal esperado.
-- La señal key_valid se activa cuando se detecta una tecla válida.
-- Todas las teclas del teclado hexadecimal pueden ser reconocidas.
-
----
-
-### 8.2. Resultado esperado en consola
+Resultado esperado en consola:
 
 Al ejecutar el testbench, se espera que todas las pruebas pasen correctamente. La salida esperada es similar a la siguiente:
 
@@ -314,25 +247,13 @@ Al ejecutar el testbench, se espera que todas las pruebas pasen correctamente. L
 
 ---
 
-### 8.3. Captura general de las ondas
-
-Se debe colocará una captura general de las formas de onda generadas durante la simulación.
+### 6. Captura general de las ondas
 
 
 ![Captura de ondas generales](https://raw.githubusercontent.com/Andy2335/Py02DispSec/main/doc/Imagenes/Captura%20de%20pantalla%202026-04-28%20205900.png)
 
----
 
-### 8.4. Análisis de la simulación
 
-Durante la simulación, el testbench presiona cada una de las teclas del teclado hexadecimal. Para cada tecla, el sistema debe activar la columna correspondiente, leer la fila simulada y entregar el código hexadecimal correcto.
-
-Cuando el módulo detecta una tecla válida, la señal key_valid se activa durante un ciclo. En ese mismo momento, la salida key_code contiene el valor correspondiente a la tecla presionada.
-
-Por ejemplo, si se simula la tecla 5, el sistema debe entregar:
-
-    key_code = 4'h5
-    key_valid = 1
 
 
 
