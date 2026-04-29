@@ -346,37 +346,21 @@ Al ejecutar el testbench, se espera que todas las pruebas pasen correctamente. L
 
     TODAS LAS PRUEBAS PASARON: 16/16
 
----
 
-### 9.4. Captura del resultado del testbench
-
-En esta sección se debe colocar la captura de la terminal donde se observa que el testbench fue ejecutado correctamente y que las 16 pruebas pasaron.
-
-
-![Resultado del testbench](doc/Imagenes/Captura%20de%20pantalla%202026-04-28%20204751.png)
+![Resultado del testbench](https://raw.githubusercontent.com/Andy2335/Py02DispSec/main/doc/Imagenes/Captura%20de%20pantalla%202026-04-28%20204751.png)
 
 ---
 
-### 9.5. Captura general de las ondas
+### 9.4. Captura general de las ondas
 
-En esta sección se debe colocar una captura general de las formas de onda generadas durante la simulación. Se recomienda mostrar las señales principales del sistema.
-
-Señales sugeridas:
-
-    clk
-    rst
-    scan_tick
-    rows_async
-    cols
-    key_valid
-    key_code
+Se debe colocará una captura general de las formas de onda generadas durante la simulación.
 
 
-![Ondas generales del testbench](doc/Imagenes/Captura%20de%20pantalla%202026-04-28%20205900.png)
+![Captura de ondas generales](https://raw.githubusercontent.com/Andy2335/Py02DispSec/main/doc/Imagenes/Captura%20de%20pantalla%202026-04-28%20205900.png)
 
 ---
 
-### 9.7. Análisis de la simulación
+### 9.5. Análisis de la simulación
 
 Durante la simulación, el testbench presiona cada una de las teclas del teclado hexadecimal. Para cada tecla, el sistema debe activar la columna correspondiente, leer la fila simulada y entregar el código hexadecimal correcto.
 
