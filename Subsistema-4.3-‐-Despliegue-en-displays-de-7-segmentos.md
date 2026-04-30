@@ -76,8 +76,8 @@ Esta frecuencia es ampliamente superior al umbral de fusión visual humano (apro
 ### 4. Selección del dígito activo
 Un contador de 2 bits (`sel`) se incrementa cada vez que `refresh_cnt` alcanza `TICKS_PER_DIGIT - 1`. Este contador determina simultáneamente:
 
-* Cuál de los cuatro valores de entrada (d0–d3) se envía al decodificador.
-* Qué bit de dig_raw se activa para habilitar el dígito físico correspondiente.
+* Cuál de los cuatro valores de entrada (`d0–d3`) se envía al decodificador.
+* Qué bit de `dig_raw` se activa para habilitar el dígito físico correspondiente.
 
 Codificación de activación de dígitos (lógica activa en alto, cátodo común):
 | sel   | Dígito activo | dig_raw   | Entrada seleccionada |
@@ -89,13 +89,43 @@ Codificación de activación de dígitos (lógica activa en alto, cátodo común
 
 Ambas señales (`digit_val` y `dig_raw`) se generan en un único bloque `always_comb`, garantizando coherencia entre el dígito habilitado y el valor que se decodifica.
 
-### 5.Decodificador BCD a 7 segmentos
+### 5. Decodificador BCD a 7 segmentos
 La conversión de valor BCD (0–9) al patrón de 7 segmentos se implementa como una tabla LUT combinacional. El orden de bits es:
 
 ```
 seg[6:0] = { g, f, e, d, c, b, a }
 ```
-Donde cada letra corresponde al segmento estándar del display:
-IMAGEN
+Donde cada letra corresponde al segmento estándar del display: <br />
 
-***
+<img width="700" src="https://github.com/user-attachments/assets/0150f4dd-5e89-4f28-a709-c2e97863eebf" /> <br />
+
+#### Tabla de decodificación:
+
+| Dígito  | seg[6:0] (gfedcba) | Segmentos activos   |
+|---------|--------------------|---------------------|
+| 0       | `0111111 `           | a b c d e f         |
+| 1       | `0000110  `          | b c                 |
+| 2       | `1011011 `           | a b d e g           |
+| 3       | `1001111 `           | a b c d g           |
+| 4       | `1100110`            | b c f g             |
+| 5       | `1101101`            | a c d f g           |
+| 6       | `1111101  `          | a c d e f g         |
+| 7       | `0000111 `           | a b c               |
+| 8       | `1111111  `          | a b c d e f g       |
+| 9       |` 1101111 `           | a b c d f g         |
+| default | `0000000 `           | (apagado)           |
+
+El caso `default` apaga todos los segmentos ante cualquier entrada fuera del rango BCD válido, evitando la visualización de patrones incoherentes.
+
+### 5.1 Salidas registradas y manejo de polaridad
+Las señales `seg` y `dig` se registran sincrónicamente en un bloque `always_ff`. Esto tiene dos propósitos:
+
+1. **Eliminar glitches de transición:** en un diseño puramente combinacional, `dig `y `seg` podrían cambiar en instantes ligeramente distintos durante una transición de `sel`, activando momentáneamente el dígito incorrecto con el segmento correcto o viceversa. Al registrar ambas salidas, el cambio ocurre en el mismo flanco de reloj.
+2. **Cumplir con el diseño sincrónico:** todas las salidas del subsistema deben estar registradas según las pautas del curso, manteniendo el flujo de datos completamente síncrono.
+
+La inversión de polaridad se aplica directamente en el registro de salida:
+```
+seg <= COMMON_ANODE ? ~seg_raw : seg_raw;
+dig <= COMMON_ANODE ? ~dig_raw : dig_raw;
+```
+
