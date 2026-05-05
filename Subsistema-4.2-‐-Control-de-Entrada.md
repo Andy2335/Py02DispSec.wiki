@@ -1,104 +1,203 @@
-## 1. Módulo de control de entrada
+# Subsistema de Control de Entrada
 
-El módulo de control se encarga de administrar la captura de los dos números ingresados desde el teclado hexadecimal. Su función principal es decidir cuándo se está ingresando el primer número, cuándo se está ingresando el segundo número y cuándo debe mostrarse el resultado de la suma.
+---
 
-Este subsistema está formado principalmente por dos módulos:
+## 1. Descripción General
+
+El subsistema de control administra la captura de los dos números ingresados desde el teclado hexadecimal. Su función principal es decidir cuándo se está ingresando el primer número, cuándo el segundo, y cuándo debe mostrarse el resultado de la suma.
+
+El subsistema está compuesto por cuatro módulos:
 
 | Módulo | Función |
 |---|---|
-| `constructor_numero` | Construye un número decimal a partir de los dígitos ingresados por teclado. Cada nuevo dígito se agrega desplazando el número anterior una posición decimal. |
-| `control_entrada_fsm` | Implementa la máquina de estados que controla la entrada del número A, la entrada del número B, el cálculo y la visualización del resultado. |
+| `constructor_numero` | Construye un número decimal de hasta tres dígitos a partir de los dígitos ingresados por teclado. |
+| `control_entrada_fsm` | Máquina de estados que controla el flujo de ingreso del número A, del número B, y la visualización del resultado. |
+| `reset_inicio` | Genera un reset activo en alto durante un período inicial al encender la FPGA, garantizando un estado de arranque limpio. |
+| `selector_numero_display` | Selecciona cuál de los tres valores (A, B o resultado) se envía al subsistema de display. |
 
 ---
 
-## 2. Submódulos utilizados:
+## 2. Descripción de módulos
 
-### 2.1. constructor_numero.sv
+### 2.1. `constructor_numero.sv`
 
-Este módulo recibe dígitos individuales de 4 bits y construye un número decimal de hasta tres dígitos.
+Recibe dígitos individuales de 4 bits y construye un número decimal de hasta `MAX_DIGITOS` dígitos.
 
-Cada vez que la señal `cargar_digito` está activa y el dígito recibido es válido, el número se actualiza mediante la operación:
+| Parámetro | Valor por defecto | Descripción |
+|:---|:---|:---|
+| `WIDTH` | 11 | Ancho en bits del número de salida (soporta hasta 2047; cubre 999). |
+| `MAX_DIGITOS` | 3 | Cantidad máxima de dígitos aceptados. |
 
-    numero <= (numero * 10) + digito
+Cada vez que `cargar_digito` está activo y el dígito es válido, el número se actualiza con la operación:
 
-De esta forma, si se ingresan los dígitos `1`, `2` y `3`, el módulo construye progresivamente:
+```
+numero <= (numero × 10) + digito
+```
 
-    0 → 1 → 12 → 123
+La multiplicación por 10 se implementa mediante desplazamientos de bits para evitar multiplicadores hardware:
+
+```systemverilog
+numero_x10 = (numero << 3) + (numero << 1);  // x8 + x2 = x10
+```
+
+Si se ingresan los dígitos `1`, `2` y `3`, el módulo construye progresivamente:
+
+```
+0 → 1 → 12 → 123
+```
+
+> **Nota sobre sincronización:** Las entradas `cargar_digito` y `digito` se registran un ciclo de reloj antes de usarse (`cargar_digito_r`, `digito_r`). Esto alinea la señal de carga con la lógica combinacional de la FSM y evita condiciones de carrera entre ambos módulos.
 
 #### Señales principales
 
-| Señal | Dirección | Función |
+| Señal | Dirección | Descripción |
 |---|---|---|
 | `clk` | Entrada | Reloj principal del sistema. |
-| `rst` | Entrada | Reinicia el número y la cantidad de dígitos. |
-| `limpiar` | Entrada | Borra el número almacenado. |
+| `rst` | Entrada | Reset síncrono: reinicia número y contador de dígitos. |
+| `limpiar` | Entrada | Borra el número almacenado sin necesidad de reset. |
 | `cargar_digito` | Entrada | Habilita la carga de un nuevo dígito. |
-| `digito` | Entrada | Dígito hexadecimal recibido desde el teclado. |
-| `numero` | Salida | Número decimal construido. |
-| `cantidad_digitos` | Salida | Cantidad de dígitos ingresados. |
-| `lleno` | Salida | Indica que ya se alcanzó el máximo de dígitos permitidos. |
+| `digito` | Entrada (4 bits) | Dígito hexadecimal recibido desde el teclado. |
+| `numero` | Salida (11 bits) | Número decimal construido. |
+| `cantidad_digitos` | Salida (2 bits) | Cantidad de dígitos ingresados hasta el momento. |
+| `lleno` | Salida | Indica que se alcanzó el máximo de dígitos permitidos. |
 
 #### Condiciones de carga
 
-El módulo solo carga un nuevo dígito si se cumplen estas condiciones:
+El módulo solo carga un nuevo dígito si se cumplen todas estas condiciones simultáneamente:
 
 | Condición | Descripción |
 |---|---|
-| `cargar_digito = 1` | El control habilita la carga. |
-| `lleno = 0` | Aún no se han ingresado los tres dígitos máximos. |
-| `digito <= 9` | La tecla presionada corresponde a un número decimal. |
+| `cargar_digito_r = 1` | El control habilitó la carga (señal registrada). |
+| `lleno = 0` | Aún no se alcanzó el máximo de dígitos. |
+| `digito_r <= 9` | La tecla corresponde a un dígito decimal válido. |
 
-> El módulo ignora teclas no numéricas como `A`, `B`, `C`, `D`, `*` o `#`, ya que estas se usan como teclas de control.
-
----
-
-### 2.2. control_entrada_fsm.sv
-
-Este módulo implementa la máquina de estados principal del sistema de entrada. Recibe las teclas detectadas por el subsistema de teclado y genera las señales de control necesarias para cargar los números, limpiar el sistema o calcular el resultado.
-
-La FSM tiene tres estados principales:
-
-| Estado | Función |
-|---|---|
-| `INGRESO_A` | Permite ingresar los dígitos del primer número. |
-| `INGRESO_B` | Permite ingresar los dígitos del segundo número. |
-| `MOSTRAR_RESULTADO` | Muestra el resultado de la suma. |
+> El módulo ignora automáticamente las teclas no numéricas (`A`–`F`, `*`, `#`), ya que estas se usan como teclas de control en la FSM.
 
 ---
 
-## 3. Función de las teclas especiales
+### 2.2. `control_entrada_fsm.sv`
 
-| Tecla | Código | Función |
+Implementa la máquina de estados principal del subsistema. Recibe las teclas detectadas por el subsistema de teclado y genera las señales de control para cargar dígitos, limpiar el sistema o calcular el resultado.
+
+#### Estados
+
+| Estado | Valor | Función |
 |---|---|---|
-| `A` | `4'hA` | Confirma el primer número y pasa al ingreso del segundo número. |
-| `B` | `4'hB` | Calcula la suma y pasa al estado de resultado. |
-| `C` | `4'hC` | También permite calcular la suma y mostrar el resultado. |
-| `D` | `4'hD` | Limpia el sistema y regresa al ingreso del primer número. |
-| `0` a `9` | `4'h0` a `4'h9` | Se cargan como dígitos del número actual. |
+| `INGRESO_A` | `2'd0` | Acepta dígitos decimales para construir el número A. |
+| `INGRESO_B` | `2'd1` | Acepta dígitos decimales para construir el número B. |
+| `MOSTRAR_RESULTADO` | `2'd2` | Muestra el resultado de la suma; no acepta nuevos dígitos. |
 
----
+#### Teclas especiales y su función
 
-## 4. Señales de control generadas
+> **Importante:** Los códigos de tecla corresponden a la codificación del módulo `teclado_hex`. Las teclas `*` y `#` del teclado físico se mapean a `4'hE` y `4'hF` respectivamente.
 
-| Señal | Función |
+| Tecla física | Código (`key_code`) | Función en la FSM |
+|---|---|---|
+| `*` | `4'hE` | Confirma el número A y pasa a `INGRESO_B`. |
+| `#` | `4'hF` | Calcula la suma y pasa a `MOSTRAR_RESULTADO` (solo desde `INGRESO_B`). |
+| `C` | `4'hC` | Limpia todo el sistema y regresa a `INGRESO_A` desde cualquier estado. |
+| `D` | `4'hD` | Limpia todo el sistema y regresa a `INGRESO_A` desde cualquier estado. |
+| `0`–`9` | `4'h0`–`4'h9` | Se cargan como dígitos del número activo. |
+
+#### Señales de salida generadas
+
+| Señal | Descripción |
 |---|---|
-| `limpiar` | Borra los números ingresados y reinicia el flujo de captura. |
-| `cargar_a` | Habilita la carga de un dígito en el primer número. |
-| `cargar_b` | Habilita la carga de un dígito en el segundo número. |
-| `calcular` | Indica que debe realizarse la suma. |
-| `seleccion_display` | Selecciona qué valor debe mostrarse en los displays. |
+| `cargar_a` | Habilita la carga de un dígito en el constructor del número A. |
+| `cargar_b` | Habilita la carga de un dígito en el constructor del número B. |
+| `limpiar` | Borra ambos números y reinicia el flujo de captura. |
+| `calcular` | Activa la suma aritmética (solo se emite desde `INGRESO_B` con `#`). |
+| `seleccion_display` | Indica al selector qué valor mostrar en los displays. |
 
 Codificación de `seleccion_display`:
 
 | Valor | Dato mostrado |
 |---|---|
-| `2'd0` | Número A |
-| `2'd1` | Número B |
-| `2'd2` | Resultado |
+| `2'd0` | Número A (activo durante `INGRESO_A`) |
+| `2'd1` | Número B (activo durante `INGRESO_B`) |
+| `2'd2` | Resultado (activo durante `MOSTRAR_RESULTADO`) |
+
+#### Implementación: estado registrado + salidas combinacionales
+
+La FSM sigue el esquema de codificación estándar visto en clase: el registro de estado es secuencial y las salidas son combinacionales puras dependientes del estado actual y de las entradas.
+
+```systemverilog
+// Registro de estado (secuencial)
+always_ff @(posedge clk) begin
+    if (rst) estado <= INGRESO_A;
+    else if (key_valid) begin
+        if (key_code == 4'hC || key_code == 4'hD)
+            estado <= INGRESO_A;
+        else case (estado)
+            INGRESO_A: if (key_code == 4'hE) estado <= INGRESO_B;
+            INGRESO_B: if (key_code == 4'hF) estado <= MOSTRAR_RESULTADO;
+            default: ;
+        endcase
+    end
+end
+
+// Salidas combinacionales
+always_comb begin
+    // ...
+    if (key_valid) begin
+        if (key_code == 4'hC || key_code == 4'hD)
+            limpiar = 1'b1;
+        else case (estado)
+            INGRESO_A: if (es_digito && !a_lleno) cargar_a = 1'b1;
+            INGRESO_B: begin
+                if (es_digito && !b_lleno) cargar_b = 1'b1;
+                else if (key_code == 4'hF)  calcular = 1'b1;
+            end
+        endcase
+    end
+end
+```
 
 ---
 
-## 5. Diagrama de estados de la FSM
+### 2.3. `reset_inicio.sv`
+
+Genera una señal de reset activo en alto durante un período definido al encender la FPGA. Esto garantiza que todos los módulos del sistema arranquen en un estado conocido antes de comenzar a operar.
+
+| Parámetro | Valor por defecto | Descripción |
+|:---|:---|:---|
+| `CICLOS` | 5 000 000 | Duración del reset. Con CLK = 27 MHz → ~185 ms de reset inicial. |
+
+$$T_{reset} = \frac{5{,}000{,}000}{27{,}000{,}000} \approx 185 \text{ ms}$$
+
+| Señal | Dirección | Descripción |
+|---|---|---|
+| `clk` | Entrada | Reloj principal. |
+| `rst_n` | Entrada | Reset externo del botón de la TangNano (activo en bajo). |
+| `rst` | Salida | Reset interno activo en alto distribuido a todos los módulos. |
+
+> El módulo convierte la señal `rst_n` del botón físico (activo en bajo) al formato `rst` activo en alto usado de forma uniforme en todo el diseño.
+
+---
+
+### 2.4. `selector_numero_display.sv`
+
+Multiplexor combinacional que selecciona cuál de los tres valores disponibles se envía al subsistema de display según la señal `seleccion_display` proveniente de la FSM.
+
+```systemverilog
+case (seleccion_display)
+    2'd0: numero_display = numero_a;
+    2'd1: numero_display = numero_b;
+    2'd2: numero_display = resultado;
+endcase
+```
+
+| Señal | Dirección | Ancho | Descripción |
+|---|---|---|---|
+| `seleccion_display` | Entrada | 2 bits | Control de selección desde la FSM. |
+| `numero_a` | Entrada | 11 bits | Número A construido. |
+| `numero_b` | Entrada | 11 bits | Número B construido. |
+| `resultado` | Entrada | 11 bits | Resultado de la suma aritmética. |
+| `numero_display` | Salida | 11 bits | Valor seleccionado hacia el display. |
+
+---
+
+## 3. Diagrama de estados de la FSM
 
 ```mermaid
 stateDiagram-v2
@@ -106,115 +205,122 @@ stateDiagram-v2
 
     [*] --> INGRESO_A
 
-    INGRESO_A --> INGRESO_A : tecla 0-9 / cargar_a
-    INGRESO_A --> INGRESO_B : tecla A
-    INGRESO_A --> INGRESO_A : tecla D / limpiar
+    INGRESO_A --> INGRESO_A : 0-9 (si !a_lleno) / cargar_a
+    INGRESO_A --> INGRESO_B : tecla * (4'hE)
+    INGRESO_A --> INGRESO_A : tecla C o D / limpiar
 
-    INGRESO_B --> INGRESO_B : tecla 0-9 / cargar_b
-    INGRESO_B --> MOSTRAR_RESULTADO : tecla B o C / calcular
-    INGRESO_B --> INGRESO_A : tecla D / limpiar
+    INGRESO_B --> INGRESO_B : 0-9 (si !b_lleno) / cargar_b
+    INGRESO_B --> MOSTRAR_RESULTADO : tecla # (4'hF) / calcular
+    INGRESO_B --> INGRESO_A : tecla C o D / limpiar
 
-    MOSTRAR_RESULTADO --> MOSTRAR_RESULTADO : mostrar resultado
-    MOSTRAR_RESULTADO --> INGRESO_A : tecla D / limpiar
+    MOSTRAR_RESULTADO --> MOSTRAR_RESULTADO : (espera)
+    MOSTRAR_RESULTADO --> INGRESO_A : tecla C o D / limpiar
 ```
+
 ---
 
-## 6. Diagrama de bloques de control
+## 4. Diagrama de bloques del subsistema
 
 ```mermaid
 flowchart LR
 
+    RST_N[rst_n botón]
+    CLK[clk 27 MHz]
     KEY[key_valid + key_code]
-    A_LLENO[a_lleno]
-    B_LLENO[b_lleno]
+
+    RESET[reset_inicio]
     FSM[control_entrada_fsm]
-
-    CARGA_A[cargar_a]
-    CARGA_B[cargar_b]
-    LIMPIAR[limpiar]
-    CALCULAR[calcular]
-    DISPLAY[seleccion_display]
-
     CONSA[constructor_numero A]
     CONSB[constructor_numero B]
+    SEL[selector_numero_display]
+
+    NUMA[numero_a 11 bits]
+    NUMB[numero_b 11 bits]
+    RES[resultado 11 bits]
+    DISP[numero_display 11 bits]
+
+    RST_N --> RESET
+    CLK   --> RESET
+    RESET -->|rst| FSM
+    RESET -->|rst| CONSA
+    RESET -->|rst| CONSB
 
     KEY --> FSM
-    A_LLENO --> FSM
-    B_LLENO --> FSM
+    CONSA -->|a_lleno| FSM
+    CONSB -->|b_lleno| FSM
 
-    FSM --> CARGA_A
-    FSM --> CARGA_B
-    FSM --> LIMPIAR
-    FSM --> CALCULAR
-    FSM --> DISPLAY
+    FSM -->|cargar_a| CONSA
+    FSM -->|cargar_b| CONSB
+    FSM -->|limpiar| CONSA
+    FSM -->|limpiar| CONSB
+    FSM -->|calcular| RES
+    FSM -->|seleccion_display| SEL
 
-    CARGA_A --> CONSA
-    CARGA_B --> CONSB
-    LIMPIAR --> CONSA
-    LIMPIAR --> CONSB
+    CONSA --> NUMA
+    CONSB --> NUMB
+    NUMA --> SEL
+    NUMB --> SEL
+    RES  --> SEL
+    SEL  --> DISP
 
     classDef entrada fill:#D6EAF8,stroke:#1B4F72,stroke-width:2px,color:#000;
     classDef proceso fill:#D5F5E3,stroke:#145A32,stroke-width:2px,color:#000;
     classDef salida fill:#FADBD8,stroke:#922B21,stroke-width:2px,color:#000;
 
-    class KEY,A_LLENO,B_LLENO entrada;
-    class FSM,CONSA,CONSB proceso;
-    class CARGA_A,CARGA_B,LIMPIAR,CALCULAR,DISPLAY salida;
+    class RST_N,CLK,KEY entrada;
+    class RESET,FSM,CONSA,CONSB,SEL proceso;
+    class NUMA,NUMB,RES,DISP salida;
 ```
----
-
-## 7. Funcionamiento general del control
-
-El sistema inicia en el estado `INGRESO_A`. En este estado, los dígitos numéricos presionados se cargan en el primer número mediante la señal `cargar_a`.
-
-Cuando el usuario presiona la tecla `A`, la FSM cambia al estado `INGRESO_B`. A partir de ese momento, los dígitos numéricos se cargan en el segundo número mediante la señal `cargar_b`.
-
-Cuando el usuario presiona la tecla `B` o la tecla `C`, la FSM activa la señal `calcular` y pasa al estado `MOSTRAR_RESULTADO`. En este estado, el sistema selecciona el resultado para mostrarlo en los displays.
-
-En cualquier momento, si el usuario presiona la tecla `D`, se activa la señal `limpiar` y el sistema vuelve al estado inicial `INGRESO_A`.
 
 ---
 
-## 8. Ejemplo de operación
+## 5. Funcionamiento general
 
-La persona quiere ingresal los números:
+El sistema arranca con `reset_inicio` manteniendo `rst` en alto durante ~185 ms, garantizando la inicialización de todos los módulos.
 
-    123 + 45
+Al liberar el reset, la FSM entra en `INGRESO_A`. Los dígitos numéricos (`0`–`9`) se cargan en el `constructor_numero` del número A mediante `cargar_a`. El display muestra el valor actual de A en tiempo real.
 
-La secuencia de teclas sería:
+Al presionar `*` (`4'hE`), la FSM transiciona a `INGRESO_B`. A partir de ese momento los dígitos se dirigen al constructor del número B y el display muestra B.
 
-    1 → 2 → 3 → A → 4 → 5 → B
+Al presionar `#` (`4'hF`) desde `INGRESO_B`, la FSM activa `calcular` por un ciclo y pasa a `MOSTRAR_RESULTADO`, donde el `selector_numero_display` enruta el resultado hacia el display.
 
-El funcionamiento sería:
-
-| Tecla | Estado actual | Acción realizada |
-|---|---|---|
-| `1` | `INGRESO_A` | Carga el dígito 1 en A |
-| `2` | `INGRESO_A` | Actualiza A: 12 |
-| `3` | `INGRESO_A` | Actualiza A: 123 |
-| `A` | `INGRESO_A` | Cambia al ingreso del número B |
-| `4` | `INGRESO_B` | Carga el dígito 4 en B |
-| `5` | `INGRESO_B` | Actualiza B: 45 |
-| `B` | `INGRESO_B` | Activa `calcular` y muestra el resultado |
-
-Resultado esperado:
-
-    A = 123
-    B = 45
-    Resultado = 168
+Desde cualquier estado, las teclas `C` (`4'hC`) o `D` (`4'hD`) activan `limpiar`, borran ambos constructores y regresan la FSM a `INGRESO_A`.
 
 ---
 
-## 9. Verificación mediante testbench
+## 6. Ejemplo de operación
 
-La verificación del módulo de control se realiza con el archivo `tb_control_entrada.sv`. Este testbench permite comprobar que la FSM responde correctamente a las teclas de entrada y genera las señales de control esperadas.
+Operación deseada: `123 + 45`
 
+Secuencia de teclas: `1 → 2 → 3 → * → 4 → 5 → #`
+
+| Tecla | Código | Estado | Acción |
+|---|---|---|---|
+| `1` | `4'h1` | `INGRESO_A` | `cargar_a` → A = 1 |
+| `2` | `4'h2` | `INGRESO_A` | `cargar_a` → A = 12 |
+| `3` | `4'h3` | `INGRESO_A` | `cargar_a` → A = 123 |
+| `*` | `4'hE` | `INGRESO_A` | Transición a `INGRESO_B` |
+| `4` | `4'h4` | `INGRESO_B` | `cargar_b` → B = 4 |
+| `5` | `4'h5` | `INGRESO_B` | `cargar_b` → B = 45 |
+| `#` | `4'hF` | `INGRESO_B` | `calcular` → transición a `MOSTRAR_RESULTADO` |
+
+Resultado esperado en display:
+
+```
+A = 123,  B = 45,  Resultado = 168
+```
+
+---
+
+## 7. Verificación mediante testbench
+
+La verificación del módulo de control se realiza con el archivo `tb_control_entrada.sv`. Este testbench comprueba que la FSM responde correctamente a las teclas de entrada y genera las señales de control esperadas para cada estado.
 
 ![Resultado testbench control](https://raw.githubusercontent.com/Andy2335/Py02DispSec/main/doc/Imagenes/Cptura%20control%20tb.png)
 
 ---
 
-## 10. Captura general de ondas
+## 8. Captura general de ondas
 
 ![Ondas generales control](https://raw.githubusercontent.com/Andy2335/Py02DispSec/main/doc/Imagenes/Camptura%20wv%20tb.png)
 
