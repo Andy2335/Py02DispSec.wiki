@@ -3,21 +3,20 @@
 ---
 
 ## 1. Descripción General
-El subsistema de lectura del teclado tiene como función capturar de forma confiable el valor de cada tecla presionada en un teclado mecánico hexadecimal de formato 4×4, entregando al resto del sistema una señal de dato válido (`key_valid`) y el código de la tecla (`key_code`) estrictamente sincronizados al reloj interno de 27 MHz.
 
-El teclado hexadecimal está organizado en un arreglo matricial de 4 filas por 4 columnas. Cuando el usuario presiona una tecla, se cierra el contacto eléctrico en la intersección de una fila y una columna específicas. Para identificar qué tecla fue presionada, el subsistema implementa la técnica de barrido de columnas con contador de anillo: se activa una columna a la vez de forma cíclica (llevando esa columna a nivel bajo) y se muestrea el estado de las cuatro filas. Si alguna fila muestra nivel bajo durante el barrido de una columna dada, se deduce el par fila-columna que identifica unívocamente la tecla.
+El subsistema de lectura del teclado captura el valor de cada tecla presionada en un teclado mecánico hexadecimal de formato 4×4, entregando al resto del sistema una señal de dato válido (`key_valid`) y el código de la tecla (`key_code`) sincronizados al reloj interno de 27 MHz.
 
-### Tabla de funcionamiento de submódulos
+El teclado está organizado en un arreglo matricial de 4 filas por 4 columnas. Para identificar qué tecla fue presionada, el subsistema implementa la técnica de barrido de columnas con fase doble: se activa una columna a la vez de forma cíclica (nivel bajo) y, tras un tick de estabilización, se muestrea el estado de las cuatro filas. Si alguna fila muestra nivel bajo durante el barrido de una columna dada, se deduce el par fila-columna que identifica la tecla.
 
-| Módulo | Función |
-|---|---|
-| `generador_tick` | Divide el reloj principal de 27 MHz para generar un pulso de habilitación (`scan_tick`) que controla la velocidad de barrido del teclado. |
-| `escaner_teclado` | Realiza el barrido secuencial de las 4 columnas del teclado, activando una columna distinta en cada pulso. |
-| `sincronizador` | Sincroniza las señales de fila provenientes del teclado con el reloj interno de la FPGA para evitar metaestabilidad. |
-| `antirrebote` | Filtra los rebotes mecánicos de las teclas y solo acepta cambios cuando la señal permanece estable por un tiempo definido. |
-| `decodificador_teclado` | Convierte la combinación fila-columna detectada en un código hexadecimal de 4 bits correspondiente a la tecla presionada. |
-| `teclado_hex` | Integra todos los módulos anteriores y genera las señales finales `key_valid` y `key_code` para el sistema de control. |
+> **Nota sobre la arquitectura final:** Durante el desarrollo, se evaluó una arquitectura modular con submódulos separados (`escaner_teclado`, `sincronizador`, `antirrebote`, `decodificador_teclado`). Al realizar las pruebas físicas en la FPGA, la lógica fue consolidada dentro de un único módulo `teclado_hex` para garantizar el correcto funcionamiento del temporizado de barrido y la detección anti-repetición. El módulo `generador_tick` se mantiene separado por ser reutilizado por otros subsistemas.
 
+### Tabla de módulos del subsistema
+
+| Módulo | Estado final | Función |
+|---|---|---|
+| `generador_tick` | Módulo independiente | Divide el reloj de 27 MHz para generar el pulso `scan_tick` (1 ms por defecto). |
+| `teclado_hex` | Módulo integrado | Contiene internamente el barrido, sincronización, detección de fila, decodificación y control anti-repetición. |
+| `escaner_teclado` | Referencia / no instanciado en top | Módulo auxiliar de barrido; su lógica fue absorbida dentro de `teclado_hex`. |
 
 ---
 
@@ -29,229 +28,242 @@ flowchart LR
     CLK[Clock 27 MHz]
     RST[Reset]
 
-    TICK[Generador de Tick]
-    SCAN[Escáner de Teclado]
-    TECLADO[Teclado Hexadecimal 4x4]
-    SYNC[Sincronizador]
-    DEB[Antirrebote]
-    DEC[Decodificador de Teclado]
+    TICK[generador_tick]
     TOP[teclado_hex]
+    TECLADO[Teclado Hexadecimal 4x4]
 
-    OUT1[key_valid - Tecla válida]
-    OUT2[key_code - Código hexadecimal]
+    OUT1[key_valid]
+    OUT2[key_code 4 bits]
 
     CLK --> TICK
     RST --> TICK
-
-    TICK -->|scan_tick| SCAN
-    CLK --> SCAN
-    RST --> SCAN
-
-    SCAN -->|cols 4 bits| TECLADO
-    TECLADO -->|rows_async 4 bits| SYNC
-
-    CLK --> SYNC
-    RST --> SYNC
-
-    SYNC -->|rows_sync| DEB
-
-    CLK --> DEB
-    RST --> DEB
-
-    DEB -->|rows_clean| DEC
-    SCAN -->|col_idx| DEC
-
-    DEC -->|key_found_raw| TOP
-    DEC -->|key_code_raw| TOP
+    TICK -->|scan_tick| TOP
 
     CLK --> TOP
     RST --> TOP
-    TICK -->|scan_tick| TOP
+
+    TOP -->|cols 4 bits| TECLADO
+    TECLADO -->|rows_async 4 bits| TOP
 
     TOP --> OUT1
     TOP --> OUT2
 
-    %% Estilos por colores
     classDef entrada fill:#D6EAF8,stroke:#1B4F72,stroke-width:2px,color:#000;
     classDef proceso fill:#D5F5E3,stroke:#145A32,stroke-width:2px,color:#000;
     classDef hardware fill:#FCF3CF,stroke:#7D6608,stroke-width:2px,color:#000;
     classDef salida fill:#FADBD8,stroke:#922B21,stroke-width:2px,color:#000;
 
     class CLK,RST entrada;
-    class TICK,SCAN,SYNC,DEB,DEC,TOP proceso;
+    class TICK,TOP proceso;
     class TECLADO hardware;
     class OUT1,OUT2 salida;
 ```
 
+### Bloques internos de `teclado_hex`
+
+```mermaid
+flowchart TD
+    ST[scan_tick]
+    PH[Control de fase\ndrive → sample]
+    COL[Barrido de columnas\ncol_idx + cols]
+    SYNC[Sincronizador doble FF\nrows_async → rows_s2]
+    DET[Detección de fila\nrow_found + row_idx]
+    DEC[Decodificador\nrow_idx + col_idx → cur_key]
+    LOCK[Control anti-repetición\nlocked + any_key_this_scan]
+    OUT[key_valid / key_code]
+
+    ST --> PH
+    PH --> COL
+    PH --> LOCK
+    COL --> DEC
+    SYNC --> DET
+    DET --> DEC
+    DET --> LOCK
+    DEC --> LOCK
+    LOCK --> OUT
+```
 
 ---
 
 ## 3. Descripción de módulos
 
-### 3.1. generador_tick.sv
+### 3.1. `generador_tick.sv`
 
-Este módulo genera un pulso de un ciclo de reloj cada cierta cantidad de ciclos. Se utiliza para obtener una base de tiempo más lenta a partir del reloj principal de 27 MHz.
+Genera un pulso de un ciclo de reloj cada `DIV` ciclos del reloj principal. Se utiliza para obtener una base de tiempo lenta a partir del reloj de 27 MHz.
 
-Parámetro configurable:
 | Parámetro | Valor por defecto | Descripción |
-| :--- | :--- | :--- |
-| **`DIV`** | 27000 | Divisor de frecuencia. Con CLK = 27 MHz → tick cada 1 ms |
+|:---|:---|:---|
+| `DIV` | 27000 | Divisor de frecuencia. Con CLK = 27 MHz → tick cada 1 ms |
 
-#### Frecuencia de barrido resultante:
+$$f_{tick} = \frac{27{,}000{,}000}{27{,}000} = 1{,}000 \text{ Hz} \quad \Rightarrow \quad T_{tick} = 1 \text{ ms}$$
 
-$$f_{tick} = \frac{f_{CLK}}{DIV} = \frac{27\,000\,000}{27\,000} = 1\,000 \text{ Hz}$$
-
-#### Con cuatro columnas, cada columna se activa durante:
-
-$$T_{col} = \frac{1}{f_{tick}} = 1 \text{ ms}$$
-
-Este pulso permite realizar el escaneo del teclado a una velocidad adecuada, evitando cambios demasiado rápidos que puedan afectar la detección de teclas.
+Con cuatro columnas y fase doble (drive + sample), cada columna se barrida una vez cada 8 ms (4 columnas × 2 fases × 1 ms).
 
 ---
 
-### 3.2. escaner_teclado.sv
+### 3.2. `teclado_hex.sv` — Módulo principal integrado
 
-Implementa el contador de anillo que determina qué columna del teclado se encuentra activa en cada momento. El contador `col_idx` (2 bits) se incrementa en cada pulso `scan_tick`, ciclando entre 0 y 3.
+Este módulo concentra toda la lógica del subsistema. Sus puertos son:
 
-#### Codificación de columnas activas  
-*(Lógica negada — activo en bajo)*
+```systemverilog
+module teclado_hex(
+    input  logic       clk,
+    input  logic       rst,
+    input  logic       scan_tick,     // proveniente de generador_tick
+    input  logic [3:0] rows_async,    // filas del teclado (asincrónicas)
+    output logic [3:0] cols,          // columnas hacia el teclado
+    output logic       key_valid,     // pulso de un ciclo: tecla válida detectada
+    output logic [3:0] key_code       // código hexadecimal de la tecla
+);
+```
+
+Internamente el módulo implementa los siguientes bloques:
+
+#### 3.2.1. Control de fase y barrido de columnas
+
+El barrido opera en dos fases por columna, controladas por la señal interna `phase`:
+
+| `phase` | Acción |
+|---|---|
+| `0` (drive) | Se activa la columna (`cols`). Se espera un tick para que la señal se estabilice. |
+| `1` (sample) | Se leen las filas sincronizadas. Si `col_idx == 3`, se avanza al ciclo siguiente. |
+
+```systemverilog
+// Lógica de avance de fase y columna (simplificada)
+if (scan_tick) begin
+    if (phase == 0) phase <= 1;
+    else begin
+        phase   <= 0;
+        col_idx <= col_idx + 1;  // wrapping automático en 2 bits
+    end
+end
+```
+
+La codificación de columnas usa lógica negada (activo en bajo):
 
 | `col_idx` | `cols[3:0]` | Columna activa |
 |---|---|---|
-| **0** | `4'b1110` | Columna 0 |
-| **1** | `4'b1101` | Columna 1 |
-| **2** | `4'b1011` | Columna 2 |
-| **3** | `4'b0111` | Columna 3 |
+| 0 | `4'b1110` | Columna 0 |
+| 1 | `4'b1101` | Columna 1 |
+| 2 | `4'b1011` | Columna 2 |
+| 3 | `4'b0111` | Columna 3 |
 
-La señal `cols` se conecta directamente a los pines físicos de columna del teclado.
+#### 3.2.2. Sincronizador de filas (doble flip-flop)
 
-> El patrón de un solo cero rotando corresponde a un contador de anillo implementado mediante decodificación, lo que garantiza que en todo momento exactamente una columna permanezca activa.
----
+Las señales `rows_async` son asincrónicas respecto al reloj interno. Se sincronizan con dos registros en cascada para evitar metaestabilidad:
 
-### 3.3. sincronizador.sv
+```systemverilog
+always_ff @(posedge clk) begin
+    rows_s1 <= rows_async;
+    rows_s2 <= rows_s1;
+end
+```
 
-Las señales de fila (`rows_async`) provienen del exterior de la FPGA y son por naturaleza asincrónicas respecto al reloj interno. Muestrear directamente una señal asincrónica puede provocar metaestabilidad en los flip-flops de entrada, llevando al sistema a estados indeterminados.
+El tiempo de resolución entre etapas con CLK = 27 MHz es:
 
-El sincronizador implementa la solución estándar: dos registros en cascada (doble flip-flop), que permiten que cualquier evento metaestable se resuelva antes de que la señal sea consumida por la lógica downstream. Con un reloj de 27 MHz, el tiempo de resolución disponible entre etapas es:
+$$T_{resolución} = \frac{1}{27 \text{ MHz}} \approx 37 \text{ ns}$$
 
-$$T_{resolución} = \frac{1}{f_{CLK}} = 37.04 \text{ ns}$$
+Este tiempo es suficiente para que la probabilidad de fallo por metaestabilidad sea despreciable en una aplicación de baja frecuencia como la lectura de teclado.
 
-Este tiempo es suficiente para que la probabilidad de fallo por metaestabilidad sea despreciable en aplicaciones de baja frecuencia como la lectura de teclado.
+> **Nota:** En la arquitectura modular original existía un módulo `antirrebote` separado con un contador de estabilidad de 5 ms (`COUNT_MAX = 135000`). En la implementación final consolidada, el filtrado de rebotes se logra implícitamente a través del esquema de fase doble (drive + sample) y el mecanismo de bloqueo anti-repetición, que juntos garantizan que solo se registre una pulsación por tecla.
 
----
+#### 3.2.3. Detección de fila activa
 
-### 3.4. antirrebote.sv
+Lógica combinacional con prioridad sobre `rows_s2` (activo en bajo):
 
-Cuando una tecla mecánica es presionada o liberada, los contactos rebotan eléctricamente durante un tiempo típico de entre 5 ms y 20 ms, generando transiciones espurias que el sincronizador no puede filtrar (pues estas señales son perfectamente estables — simplemente son incorrectas).
+```systemverilog
+if      (rows_s2[0] == 0) begin row_found = 1; row_idx = 0; end
+else if (rows_s2[1] == 0) begin row_found = 1; row_idx = 1; end
+else if (rows_s2[2] == 0) begin row_found = 1; row_idx = 2; end
+else if (rows_s2[3] == 0) begin row_found = 1; row_idx = 3; end
+```
 
-El módulo `antirrebote` implementa un filtro de estabilidad por contador independiente por bit: una señal de entrada solo se propaga a la salida cuando ha permanecido estable (sin cambiar) durante `COUNT_MAX` ciclos consecutivos de reloj. Si se detecta cualquier cambio, el contador se reinicia, por lo que este elimina los rebotes mecánicos producidos cuando una tecla se presiona o se libera.
+#### 3.2.4. Decodificador de tecla
 
-Cuando una tecla cambia de estado, la señal puede oscilar varias veces antes de estabilizarse. El módulo compara la entrada actual con una muestra anterior y espera que la señal permanezca estable durante una cantidad determinada de ciclos.
+Convierte el par `{row_idx, col_idx}` en un código hexadecimal de 4 bits:
 
-Parámetros principales:
+```
+         COL0   COL1   COL2   COL3
+ROW0      1      2      3      A
+ROW1      4      5      6      B
+ROW2      7      8      9      C
+ROW3      * →E   0      # →F   D
+```
 
-    parameter int WIDTH = 4
-    parameter int COUNT_MAX = 135000
+#### 3.2.5. Control anti-repetición
 
-Con reloj de 27 MHz:
+Evita que una misma pulsación genere múltiples eventos `key_valid`. Usa dos señales internas:
 
-    135000 / 27 MHz = 5 ms
+| Señal | Descripción |
+|---|---|
+| `locked` | Activo mientras haya alguna tecla presionada. Impide nuevas detecciones. |
+| `any_key_this_scan` | Se activa si se detectó alguna tecla en el ciclo actual de barrido. |
 
-Por lo tanto, la señal debe mantenerse estable durante aproximadamente 5 ms antes de ser aceptada como válida.
+El bloqueo se libera únicamente cuando se completa un barrido completo (llegando a `col_idx == 3`) sin detectar ninguna fila activa, confirmando que la tecla fue soltada.
 
----
-
-### 3.5. decodificador_teclado.sv
-
-Este módulo convierte la combinación entre la fila detectada y la columna activa en un código hexadecimal de 4 bits.
-
-Mapa utilizado:
-
-            COL0   COL1   COL2   COL3
-    ROW0      1      2      3      A
-    ROW1      4      5      6      B
-    ROW2      7      8      9      C
-    ROW3      *      0      #      D
-
-Codificación especial:
-
-    * → E
-    # → F
-
-Esto permite representar todas las teclas del teclado hexadecimal dentro de un bus de 4 bits.
-
----
-
-### 3.6. teclado_hex.sv
-
-Este es el módulo principal del subsistema, encargado de integrar todos los bloques anteriores:
-
-- generador_tick
-- escaner_teclado
-- sincronizador
-- antirrebote
-- decodificador_teclado
-
-Sus salidas principales son:
-
-    output logic       key_valid
-    output logic [3:0] key_code
-
-La señal key_valid se activa durante un ciclo cuando se detecta una nueva tecla válida.
-
-La señal key_code contiene el valor hexadecimal correspondiente a la tecla presionada.
-
-Este módulo evita detecciones repetidas de una misma tecla y entrega una salida limpia y lista para ser utilizada por el subsistema de control.
+```systemverilog
+// Liberación del bloqueo
+if (col_idx == 3) begin
+    if (!any_key_this_scan && !row_found)
+        locked <= 0;
+    any_key_this_scan <= 0;
+end
+```
 
 ---
 
-## 4. Verificación funcional del subsistema
+## 4. Interfaces del subsistema
 
-La verificación del subsistema se realizó mediante el archivo tb_teclado_hex.sv. Este testbench permite comprobar que el módulo teclado_hex detecta correctamente las 16 teclas del teclado hexadecimal.
+### Entradas
 
-El banco de pruebas simula el reloj principal, el reset inicial, el barrido de columnas y la presión de cada tecla. Para cada caso, se compara el código obtenido en key_code con el código esperado.
+| Puerto | Ancho | Descripción |
+|---|---|---|
+| `clk` | 1 bit | Reloj principal 27 MHz |
+| `rst` | 1 bit | Reset síncrono activo en alto |
+| `scan_tick` | 1 bit | Pulso de habilitación proveniente de `generador_tick` |
+| `rows_async` | 4 bits | Señales de fila del teclado (asincrónicas, activo en bajo) |
 
-Resultado esperado en consola:
+### Salidas
 
-Al ejecutar el testbench, se espera que todas las pruebas pasen correctamente. La salida esperada es similar a la siguiente:
+| Puerto | Ancho | Descripción |
+|---|---|---|
+| `cols` | 4 bits | Señales de columna hacia el teclado (activo en bajo) |
+| `key_valid` | 1 bit | Pulso de un ciclo de reloj indicando tecla válida detectada |
+| `key_code` | 4 bits | Código hexadecimal de la tecla presionada |
 
-    OK tecla 1 detectada correctamente: 1
-    OK tecla 2 detectada correctamente: 2
-    OK tecla 3 detectada correctamente: 3
-    OK tecla A detectada correctamente: a
-    OK tecla 4 detectada correctamente: 4
-    OK tecla 5 detectada correctamente: 5
-    OK tecla 6 detectada correctamente: 6
-    OK tecla B detectada correctamente: b
-    OK tecla 7 detectada correctamente: 7
-    OK tecla 8 detectada correctamente: 8
-    OK tecla 9 detectada correctamente: 9
-    OK tecla C detectada correctamente: c
-    OK tecla * detectada correctamente: e
-    OK tecla 0 detectada correctamente: 0
-    OK tecla # detectada correctamente: f
-    OK tecla D detectada correctamente: d
+---
 
-    TODAS LAS PRUEBAS PASARON: 16/16
+## 5. Verificación funcional
 
+La verificación se realizó mediante el archivo `tb_teclado_hex.sv`, que simula el barrido de columnas y la presión de cada una de las 16 teclas. Se compara `key_code` con el valor esperado para cada combinación fila-columna.
+
+### Resultado esperado en consola
+
+```
+OK tecla 1 detectada correctamente: 1
+OK tecla 2 detectada correctamente: 2
+OK tecla 3 detectada correctamente: 3
+OK tecla A detectada correctamente: a
+OK tecla 4 detectada correctamente: 4
+OK tecla 5 detectada correctamente: 5
+OK tecla 6 detectada correctamente: 6
+OK tecla B detectada correctamente: b
+OK tecla 7 detectada correctamente: 7
+OK tecla 8 detectada correctamente: 8
+OK tecla 9 detectada correctamente: 9
+OK tecla C detectada correctamente: c
+OK tecla * detectada correctamente: e
+OK tecla 0 detectada correctamente: 0
+OK tecla # detectada correctamente: f
+OK tecla D detectada correctamente: d
+
+TODAS LAS PRUEBAS PASARON: 16/16
+```
 
 ![Resultado del testbench](https://raw.githubusercontent.com/Andy2335/Py02DispSec/main/doc/Imagenes/Captura%20de%20pantalla%202026-04-28%20204751.png)
 
 ---
 
-### 5. Captura general de las ondas
-
+## 6. Captura general de ondas
 
 ![Captura de ondas generales](https://raw.githubusercontent.com/Andy2335/Py02DispSec/main/doc/Imagenes/Captura%20de%20pantalla%202026-04-28%20205900.png)
-
-
-
-
-
-
-
-
-
-
-
-
