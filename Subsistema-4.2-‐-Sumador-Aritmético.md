@@ -10,21 +10,38 @@ y despliga su resultado en el flanco positivo del reloj.
 
 #### 2.1 Diagrama de bloques 
 
+```mermaid
+flowchart TB
+    subgraph Entradas
+        A["dato_a [10:0]"]
+        B["dato_b [10:0]"]
+        CLK["clk"]
+        RST["rst"]
+    end
 
-flowchart LR
-    A[dato_a<br/>11 bits] --> S[Sumador combinacional<br/>dato_a + dato_b]
-    B[dato_b<br/>11 bits] --> S
+    subgraph Logica_Combinacional
+        SUM["Sumador binario de 11 bits"]
+        EXT["suma_extendida [11:0]"]
+    end
 
-    S --> SE[suma_extendida<br/>12 bits]
+    subgraph Logica_Secuencial
+        REG["Registro de salida<br/>always_ff<br/>posedge clk / posedge rst"]
+    end
 
-    SE --> R0[Bits 10:0<br/>Resultado parcial]
-    SE --> R1[Bit 11<br/>Carry-out / Overflow]
+    subgraph Salidas
+        RES["resultado [10:0]"]
+        OV["overflow"]
+    end
 
-    CLK[clk] --> REG[Registro de salida<br/>always_ff]
-    RST[rst] --> REG
+    A --> SUM
+    B --> SUM
+    SUM --> EXT
 
-    R0 --> REG
-    R1 --> REG
+    EXT -->|"bits [10:0]"| REG
+    EXT -->|"bit [11]"| REG
 
-    REG --> OUT1[resultado<br/>11 bits]
-    REG --> OUT2[overflow<br/>1 bit]
+    CLK --> REG
+    RST --> REG
+
+    REG --> RES
+    REG --> OV
