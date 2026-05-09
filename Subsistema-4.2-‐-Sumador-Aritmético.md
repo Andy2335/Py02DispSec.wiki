@@ -46,6 +46,7 @@ flowchart TB
     REG --> RES
     REG --> OV
 
+
 ### 4. Programación VHVL del decodificador:
 
 ### 5. Generación y pruebas Testbench:
