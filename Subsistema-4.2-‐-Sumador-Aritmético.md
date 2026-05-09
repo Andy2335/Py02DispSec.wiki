@@ -7,6 +7,8 @@ El subsistema toma dos cadenas binarias de 11 bits que representan los dos núme
 Este módulo utiliza de manera secuencial registros para calcular y almacenar la suma de ambos datos recibidos. Este funciona con un relog de 27MHz
 y despliga su resultado en el flanco positivo del reloj.
 
+![Bloque Sub módulo sumador](https://github.com/Andy2335/Py02DispSec/blob/f4a58640d4f67a307a2bedc0c6f2803079c28422/doc/Imagenes/M%C3%B3dulos%20Proyecto%20(1).png)
+
 
 ### 3. Diagrama de bloques 
 
