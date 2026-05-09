@@ -8,7 +8,7 @@ Este módulo utiliza de manera secuencial registros para calcular y almacenar la
 y despliga su resultado en el flanco positivo del reloj.
 
 
-#### 2.1 Diagrama de bloques 
+### 3. Diagrama de bloques 
 
 ```mermaid
 flowchart TB
