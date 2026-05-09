@@ -9,6 +9,8 @@ y despliga su resultado en el flanco positivo del reloj.
 
 
 #### 2.1 Diagrama de bloques 
+
+
 flowchart LR
     A[dato_a<br/>11 bits] --> S[Sumador combinacional<br/>dato_a + dato_b]
     B[dato_b<br/>11 bits] --> S
