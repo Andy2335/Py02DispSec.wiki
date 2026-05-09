@@ -51,7 +51,7 @@ flowchart TB
 ---
 
 ### 4. Programación VHVL del decodificador:
+[Lógica Secuencial Submódulo Sumador Aritmético](https://github.com/Andy2335/Py02DispSec/blob/4b499fd0cde174e7593b355c9910981ad69f77e5/src/Modulos/Calculo_Suma/suma_aritmetica_11bits.sv)
 
 ### 5. Generación y pruebas Testbench:
-
-### 6. Encapsulamiento:
+[Testbench Submódulo Sumador Aritmético](https://github.com/Andy2335/Py02DispSec/blob/4b499fd0cde174e7593b355c9910981ad69f77e5/src/Py02_Principal/sim/suma_aritmetica_8bits_tb.sv)
