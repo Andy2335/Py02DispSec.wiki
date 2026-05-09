@@ -46,11 +46,9 @@ flowchart TB
     REG --> RES
     REG --> OV
 
+```
 
-
-
-
-
+---
 
 ### 4. Programación VHVL del decodificador:
 
