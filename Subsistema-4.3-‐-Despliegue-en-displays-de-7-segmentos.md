@@ -96,8 +96,9 @@ La conversión de valor BCD (0–9) al patrón de 7 segmentos se implementa como
 seg[6:0] = { g, f, e, d, c, b, a }
 ```
 Donde cada letra corresponde al segmento estándar del display: <br />
-
+<p align="center">
 <img width="700" src="https://github.com/user-attachments/assets/0150f4dd-5e89-4f28-a709-c2e97863eebf" /> <br />
+</p>
 
 #### Tabla de decodificación:
 
@@ -201,7 +202,11 @@ Para ánodo común: `seg` y `dig` activos en bajo — el pin en bajo enciende el
 ### 7.1 Diagrama de tiempos
 El siguiente diagrama ilustra el ciclo de multiplexeo para cuatro dígitos consecutivos:
 
-<img width="1620" height="300" alt="wavedrom" src="https://github.com/user-attachments/assets/85bcbe89-14e7-455a-92de-bb3b885e72d9" />
+<p align="center">
+  <img src="https://github.com/user-attachments/assets/85bcbe89-14e7-455a-92de-bb3b885e72d9"
+       alt="wavedrom"
+       width="1600">
+</p>
 
 El cambio de `dig` y `seg `ocurre sincrónicamente en el mismo flanco positivo de reloj, eliminando cualquier condición de glitch en las salidas físicas.
 
