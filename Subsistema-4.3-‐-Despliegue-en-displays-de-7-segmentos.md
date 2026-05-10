@@ -201,7 +201,7 @@ Para ánodo común: `seg` y `dig` activos en bajo — el pin en bajo enciende el
 ### 7.1 Diagrama de tiempos
 El siguiente diagrama ilustra el ciclo de multiplexeo para cuatro dígitos consecutivos:
 
-<img width="2000" src="https://github.com/user-attachments/assets/f88ae422-e631-4306-8693-69124a847793" />
+<img width="1620" height="300" alt="wavedrom" src="https://github.com/user-attachments/assets/85bcbe89-14e7-455a-92de-bb3b885e72d9" />
 
 El cambio de `dig` y `seg `ocurre sincrónicamente en el mismo flanco positivo de reloj, eliminando cualquier condición de glitch en las salidas físicas.
 
